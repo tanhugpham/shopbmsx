@@ -981,6 +981,8 @@ def menu_expansion_shift(
     """Số dòng MENU đã tự mở rộng nếu ``current`` chỉ là ``baseline`` dịch xuống.
 
     Trả ``None`` khi layout đổi khác, tức lần mở rộng trước không phải do tool này.
+    Khổ cột, chiều cao dòng và số rule định dạng điều kiện không tính: Google Table và
+    chỉnh giao diện của chủ shop được phép đổi mà không phá phép dịch dòng.
     """
 
     old_start, old_end = menu_selector_span(baseline)
@@ -1003,4 +1005,8 @@ def menu_expansion_shift(
         old_selector_end_row=old_end,
         new_selector_end_row=new_end,
     )
-    return rows if not menu_structure_diff(shifted, current) else None
+    return (
+        rows
+        if not menu_structure_diff(shifted, current, include_formatting=False)
+        else None
+    )

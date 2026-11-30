@@ -180,30 +180,66 @@ Nếu Google Sheets đang bật **Table** (Bảng) trên vùng `A:H` thì phải
 (`deleteTable`), vì Google chặn xóa dòng tiêu đề của Table và Table cũng tự thêm
 dòng tiêu đề + auto-fit khổ cột. Sau khi xóa Table, chạy lại `sync-menu-restore`.
 
-### 6.5 Màu STATUS và baseline MENU
+### 6.5 Màu STATUS, Table và baseline MENU
 
 Màu trạng thái sản phẩm là **định dạng điều kiện trên cột `H`** (STATUS), không phải
 giá trị ô, nên được giữ nguyên và không bị `sync-menu` ghi đè. Chủ shop có thể thêm
 rule cho các nhãn trạng thái đang dùng (`IN STOCK`, `LOW STOCK`, `SOLD OUT`, `CONTACT`)
 theo cách thủ công; đó là thay đổi giao diện hợp lệ.
 
+`sync-menu-preflight` tách hai nhóm khác biệt so với baseline:
+
+| Nhóm | Gồm | Preflight | `sync-menu` |
+| --- | --- | --- | --- |
+| Cấu trúc | dòng tiêu đề, vùng gộp, công thức, dropdown, vùng bảo vệ, `grid_properties` | PASS nếu khớp đúng phép dịch dòng, ngược lại **FAIL** | được phép ghi nếu khớp phép dịch dòng, ngược lại **dừng** |
+| Giao diện | số rule định dạng điều kiện, khổ cột, chiều cao dòng | chỉ **ghi chú** `Giao diện MENU khác baseline (không chặn ghi)` | ghi chú `MENU khác baseline … chỉ ở giao diện` khi không có lần dịch dòng, vẫn ghi |
+
+Vì vậy khi Google tự **auto-fit khổ cột** (thường do vùng `A:H` bị chuyển thành Table)
+hoặc chủ shop thêm rule màu STATUS, preflight vẫn PASS kèm ghi chú thay vì FAIL. Phép
+dịch dòng (`menu_expansion_shift`) cũng bỏ qua nhóm giao diện, nên một lần mở rộng
+17 dòng được nhận ra kể cả khi khổ cột đã đổi.
+
 `data/menu-baseline.json` là **mốc hình học trước lần tự mở rộng đầu tiên**
 (vùng chọn `B8:B35`, panel `J37:M45`, footer `A46:H53`). Không được đổi mốc này sang
 hình học đã mở rộng: `sync-menu-restore` và phép dịch dòng đều tính từ mốc gốc.
+Không đổi baseline chỉ để preflight im lặng; muốn hết ghi chú giao diện thì sửa giao
+diện (xóa Table rồi `sync-menu-restore`) chứ không sửa baseline.
 
-Vì vậy khi Google đã tự mở rộng và số rule định dạng điều kiện cũng đổi, preflight
-báo `mất 18/thêm 18` vùng gộp (đúng là baseline dịch xuống) và không nhận ra phép
-dịch, do phần đếm rule không khớp. Trình tự xử lý:
+Preflight cũng in `CẢNH BÁO: MENU có Google Sheets Table '<tên>' phủ <vùng>` khi tab
+MENU còn Table. Table tự thêm dòng tiêu đề, auto-fit khổ cột và chặn xóa dòng tiêu đề,
+nên hãy xóa Table theo mục 6.4 trước khi cần khôi phục layout.
+
+Đo trên MENU thật ngày 2026-11-30: `Bảng_1` phủ `A8:H52`, tức đúng khối sản phẩm sau
+lần mở rộng 17 dòng, **không** chạm dòng tiêu đề thật `A6:H6` và không chạm panel
+`J:M`. Vì vậy Table **không** cản `sync-menu` ghi `A:H` cũng không cản phép tự mở
+rộng (tool chỉ `insertDimension` chèn dòng, không xóa dòng): lượt live sync cùng ngày
+ra `status=ok live=true menu=38 cells=108`, 45/45 chỗ, không mất dòng nào, `62` vùng
+gộp + `3` công thức + `1` dropdown + `2` vùng bảo vệ + `12` rule màu giữ nguyên và
+khổ cột không đổi. Hai điều cần nhớ khi Table còn bật:
+
+1. Table lấy **dòng đầu của vùng Table** làm dòng tiêu đề, nên với `A8:H52` "tiêu đề"
+   là dòng sản phẩm `SXN-01`; Google sẽ chặn xóa dòng 8 — đúng lỗi
+   `Cannot delete a table header row` ở mục 7.
+2. Dòng mở rộng mới thêm **dưới** dòng 52 nằm ngoài Table nên có thể mất định dạng
+   Table (dữ liệu vẫn đúng). Muốn sạch: xóa Table rồi `sync-menu-restore`.
+
+Khi chạy preflight ở máy local, bước kiểm cờ đọc trực tiếp biến môi trường, nên phải
+đặt đủ bốn cờ trước (thiếu một cờ là FAIL, không liên quan tới MENU):
+
+```powershell
+$env:ENABLE_PURCHASE='false'; $env:ENABLE_TELEGRAM='false'
+$env:ENABLE_SCHEDULED_SYNC='false'; $env:ENABLE_SCHEDULED_MENU_LIVE='false'
+python -m shop_integration sync-menu-preflight
+```
+
+Khi cần xác minh thủ công một lần dịch dòng:
 
 1. `menu-audit` + đọc cấu trúc: xác nhận mọi vùng gộp/footer dịch **cùng một số dòng**,
    dropdown `K` và hai công thức `J:M` trỏ đúng ô chọn mới, vùng bảo vệ `I:M` phủ hết
    panel mới, và mọi rule định dạng điều kiện chỉ nằm trên cột `H`.
-2. Chỉ cập nhật `conditional_format_count` trong `data/menu-baseline.json` cho bằng
-   số rule đã xác minh; **không** đổi merge/công thức/dropdown/protected của baseline.
-3. Chạy lại `sync-menu-preflight`; phải PASS kèm ghi chú `MENU tự mở rộng <n> dòng`.
-
-Không xóa rule định dạng điều kiện mới và không đổi baseline chỉ để preflight im lặng:
-mỗi lần số rule đổi tiếp vẫn phải FAIL và được xác minh lại như trên.
+2. Chạy `sync-menu-preflight`; phải PASS kèm ghi chú `MENU tự mở rộng <n> dòng`.
+3. Nếu vẫn FAIL, nguyên nhân nằm ở nhóm **cấu trúc**: chạy `sync-menu-restore`
+   (mục 6.4), không sửa tay từng ô và không nới baseline.
 
 ## 7. Sự cố thường gặp
 
@@ -211,7 +247,8 @@ mỗi lần số rule đổi tiếp vẫn phải FAIL và được xác minh l�
 | --- | --- | --- |
 | `Preflight: FAIL` + tên biến | thiếu secret, còn biến cũ, cờ chưa `false` | sửa secret/`.env`, chạy lại `config-check` |
 | `MENU lệch baseline 'data/menu-baseline.json'` | ai đó đổi merge/công thức/dropdown/header | `sync-menu-restore` (mục 6.4), không sửa tay từng ô |
-| `Số rule định dạng điều kiện đổi từ 8 sang 12` | chủ shop thêm rule màu STATUS trên cột `H` | xác minh rule chỉ nằm trên `H` rồi cập nhật đúng số rule trong baseline (mục 6.5), giữ nguyên rule |
+| `Giao diện MENU khác baseline (không chặn ghi)` + `Chiều rộng cột A đổi…` | Google Sheets Table auto-fit khổ cột sau khi đổi giao diện, hoặc rule màu STATUS thêm tay | không phải lỗi; muốn trả khổ cột chuẩn thì xóa Table (mục 6.4) rồi `sync-menu-restore`; không sửa baseline để im ghi chú (mục 6.5) |
+| `CẢNH BÁO: MENU có Google Sheets Table 'Bảng_1' phủ A8:H52` | vùng `A:H` bị chuyển thành Table | xóa Table (`deleteTable`) khi đã có backup, rồi chạy lại preflight (mục 6.4) |
 | `Dòng tiêu đề MENU bị nhân bản ở dòng 8` | ai đó chuyển vùng `A:H` thành Table hoặc copy dòng tiêu đề | xóa Table nếu có, rồi `sync-menu-restore --apply --confirm` |
 | `Cannot delete a table header row` | Google Sheets Table đang bật trên `A:H` | `deleteTable` rồi chạy lại `sync-menu-restore` |
 | `Dòng tiêu đề MENU không đúng` | header A–H đổi tên hoặc đổi thứ tự | sửa header, không đổi baseline để lách |

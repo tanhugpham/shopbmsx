@@ -41,12 +41,15 @@ from shop_integration.menu_layout import (
     validate_menu_rows,
 )
 from shop_integration.menu_preflight import (
+    _check_menu_table,
     _has_panel_formulas,
     _has_selector_dropdown,
     _shift_rows,
+    _table_span,
 )
 from shop_integration.menu_sync import _menu_zone_target
 from shop_integration.models import Product, Variant
+from tests.conftest import make_settings
 from tests.test_combined_quote import QuoteMemory, _products
 from tests.test_phase43b_menu_layout import StructuredBook
 
@@ -823,6 +826,77 @@ def test_shift_menu_baseline_matches_google_after_insert() -> None:
     assert menu_expansion_shift(baseline, shifted) == 10
     assert menu_structure_diff(shifted, shifted) == []
     assert _shift_rows(baseline, shifted) == 10
+
+
+def test_shift_nhan_kho_cot_bi_auto_fit() -> None:
+    """Google Table auto-fit khổ cột không được che phép dịch dòng của tool."""
+
+    baseline = menu_baseline_from_structure(_structure(), MENU_HEADERS)
+    shifted = shift_menu_baseline(
+        baseline,
+        insert_index=30,
+        rows=10,
+        old_selector_start_row=8,
+        old_selector_end_row=30,
+        new_selector_end_row=40,
+    )
+    restyled = replace(
+        shifted,
+        column_widths={**shifted.column_widths, "A": 87, "B": 300, "C": 300},
+        conditional_format_count=shifted.conditional_format_count + 4,
+    )
+
+    # Trước đây khổ cột/rule lệch làm shift trả None, nên sync và preflight cùng FAIL.
+    assert menu_expansion_shift(baseline, restyled) == 10
+    assert _shift_rows(baseline, restyled) == 10
+    assert menu_structure_diff(baseline, restyled, include_formatting=False) != []
+    assert any(
+        "Chiều rộng cột B" in item for item in menu_structure_diff(baseline, restyled)
+    )
+
+
+def test_check_menu_table_neu_ten_bang_va_vung() -> None:
+    """Preflight cảnh báo Table nhưng không chặn: sync vẫn ghi được khi Table còn."""
+
+    class TableBook:
+        def __init__(self, tables: list[dict[str, Any]]) -> None:
+            self.tables = tables
+
+        def get_sheet_tables(self, spreadsheet_id: str, title: str) -> list[dict[str, Any]]:
+            del spreadsheet_id, title
+            return self.tables
+
+    notes: list[str] = []
+    _check_menu_table(
+        TableBook(
+            [
+                {
+                    "name": "Bảng_1",
+                    "range": {
+                        "startRowIndex": 7,
+                        "endRowIndex": 52,
+                        "startColumnIndex": 0,
+                        "endColumnIndex": 8,
+                    },
+                }
+            ]
+        ),
+        make_settings(),
+        notes,
+    )
+
+    assert len(notes) == 1
+    assert "Bảng_1" in notes[0]
+    assert "A8:H52" in notes[0]
+
+    notes = []
+    _check_menu_table(TableBook([]), make_settings(), notes)
+    assert notes == []
+
+
+def test_table_span_chiu_range_hong() -> None:
+    assert _table_span(None) == "vùng không rõ"
+    assert _table_span({"startRowIndex": 9, "endRowIndex": 3}) == "vùng không rõ"
 
 
 def test_baseline_shift_rejects_layout_drift() -> None:

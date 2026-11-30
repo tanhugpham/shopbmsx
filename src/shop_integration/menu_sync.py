@@ -35,6 +35,7 @@ from shop_integration.menu_layout import (
     MenuCapacity,
     MenuLayoutGuard,
     load_menu_baseline,
+    menu_formatting_diff,
     menu_structure_diff,
     read_menu_baseline,
 )
@@ -421,8 +422,9 @@ def _menu_layout_guard(
     baseline_path = os.environ.get("MENU_BASELINE_FILE", "").strip()
     if baseline_path:
         saved = load_menu_baseline(baseline_path)
-        differences = menu_structure_diff(saved, baseline)
-        shift_rows = _baseline_shift_rows(saved, baseline) if differences else None
+        differences = menu_structure_diff(saved, baseline, include_formatting=False)
+        cosmetic = menu_formatting_diff(saved, baseline)
+        shift_rows = _baseline_shift_rows(saved, baseline) if (differences or cosmetic) else None
         if shift_rows:
             notes.append(
                 f"MENU đã tự mở rộng {shift_rows} dòng so với baseline "
@@ -433,6 +435,13 @@ def _menu_layout_guard(
             more = f" (+{len(differences) - 5} khác biệt nữa)" if len(differences) > 5 else ""
             raise MenuLayoutError(
                 f"MENU lệch baseline '{baseline_path}': {shown}{more}. Không ghi ô nào."
+            )
+        elif cosmetic:
+            shown = "; ".join(item.rstrip(". ") for item in cosmetic[:5])
+            more = f" (+{len(cosmetic) - 5} nữa)" if len(cosmetic) > 5 else ""
+            notes.append(
+                f"MENU khác baseline '{baseline_path}' chỉ ở giao diện: {shown}{more} "
+                "Chấp nhận, không chặn ghi."
             )
         else:
             notes.append(f"MENU khớp baseline '{baseline_path}'.")

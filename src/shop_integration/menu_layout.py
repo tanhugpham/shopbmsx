@@ -548,8 +548,15 @@ def menu_structure_diff(
     current: MenuBaseline,
     *,
     columns: int = MENU_LAST_COLUMN + 1,
+    include_formatting: bool = True,
 ) -> list[str]:
-    """Liệt kê khác biệt cấu trúc. Rỗng nghĩa là layout còn đúng baseline."""
+    """Liệt kê khác biệt cấu trúc. Rỗng nghĩa là layout còn đúng baseline.
+
+    ``include_formatting=False`` bỏ phần giao diện (số rule định dạng điều kiện, khổ
+    cột, chiều cao dòng) để phép so sánh chỉ còn hình học quyết định vùng ghi. Cần
+    vậy vì Google Sheets **Table** (Bảng) tự auto-fit khổ cột và tự thêm rule khi chủ
+    shop đổi giao diện: đó là thay đổi có chủ ý, không được chặn ``sync-menu``.
+    """
 
     differences: list[str] = []
     if baseline.tab != current.tab:
@@ -611,11 +618,6 @@ def menu_structure_diff(
             "Dropdown đổi: "
             f"mất {len(missing_validations)}, thêm {len(extra_validations)}."
         )
-    if baseline.conditional_format_count != current.conditional_format_count:
-        differences.append(
-            "Số rule định dạng điều kiện đổi từ "
-            f"{baseline.conditional_format_count} sang {current.conditional_format_count}."
-        )
     if baseline.protected_ranges_captured and current.protected_ranges_captured:
         before = {_protected_key(item) for item in baseline.protected_ranges}
         after = {_protected_key(item) for item in current.protected_ranges}
@@ -624,6 +626,34 @@ def menu_structure_diff(
                 "Vùng bảo vệ đổi: "
                 f"mất {len(before - after)}, thêm {len(after - before)}."
             )
+    if include_formatting:
+        differences.extend(menu_formatting_diff(baseline, current, columns=columns))
+    for key in ("columnCount", "frozenRowCount", "frozenColumnCount"):
+        before = _as_int(baseline.grid_properties.get(key))
+        after = _as_int(current.grid_properties.get(key))
+        if before is not None and after != before:
+            differences.append(f"{key} đổi từ {before} sang {after}.")
+    return differences
+
+
+def menu_formatting_diff(
+    baseline: MenuBaseline,
+    current: MenuBaseline,
+    *,
+    columns: int = MENU_LAST_COLUMN + 1,
+) -> list[str]:
+    """Khác biệt chỉ về giao diện: rule định dạng điều kiện, khổ cột, chiều cao dòng.
+
+    Không quyết định vùng ghi sản phẩm nên preflight chỉ ghi chú, không chặn. Chủ shop
+    đổi màu STATUS hoặc Google Table auto-fit khổ cột đều rơi vào nhóm này.
+    """
+
+    differences: list[str] = []
+    if baseline.conditional_format_count != current.conditional_format_count:
+        differences.append(
+            "Số rule định dạng điều kiện đổi từ "
+            f"{baseline.conditional_format_count} sang {current.conditional_format_count}."
+        )
     for key in sorted(baseline.column_widths):
         if column_index(key) >= columns:
             continue
@@ -638,11 +668,6 @@ def menu_structure_diff(
                 f"Chiều cao dòng {key} đổi từ {baseline.row_heights[key]} "
                 f"sang {current.row_heights.get(key)}."
             )
-    for key in ("columnCount", "frozenRowCount", "frozenColumnCount"):
-        before = _as_int(baseline.grid_properties.get(key))
-        after = _as_int(current.grid_properties.get(key))
-        if before is not None and after != before:
-            differences.append(f"{key} đổi từ {before} sang {after}.")
     return differences
 
 

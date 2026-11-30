@@ -134,3 +134,40 @@ Thay đổi duy nhất trong repo: `conditional_format_count` của
 không đổi merge/công thức/dropdown/protected để lách preflight. Quy trình xác minh
 tương tự được ghi ở `docs/operations.md` mục 6.5.
 
+## 9. Tiếp theo (2026-11-30) — Google Sheets Table `Bảng_1`
+
+Chủ shop đã bật **Table** (`Bảng_1`) trên MENU và Google auto-fit khổ cột. Preflight
+vẫn FAIL vì `menu_structure_diff` gộp cả phần giao diện vào diff cấu trúc, nên mọi
+thay đổi khổ cột/rule đều bị coi là lệch layout. Đo thực tế trước khi sửa:
+
+| Hạng mục | Baseline | Hiện tại | Kết luận |
+| --- | --- | --- | --- |
+| Table | không có | `Bảng_1` phủ `A8:H52` (row 7–52, col 0–7) | đúng khối sản phẩm, không chạm `A6:H6`, không chạm `J:M` |
+| Khổ cột | `A 75`, `B 230`, `C 110` | `A 87`, `B 300`, `C 300` | auto-fit của Table, chỉ là giao diện |
+| Rule định dạng điều kiện | 12 | 12 | không đổi; 4 rule `H8:H50` + 8 rule `H7` |
+| Vùng gộp / công thức / dropdown / bảo vệ | 62 / `J39`–`J40` / `K38` / `I1:M55` | 62 / `J56`–`J57` / `K55` / `I1:M72` | đúng phép dịch +17 dòng |
+
+Cách sửa: tách `menu_formatting_diff` (rule, khổ cột, chiều cao dòng) khỏi
+`menu_structure_diff`; `menu_structure_diff(..., include_formatting=False)` chỉ còn
+hình học quyết định vùng ghi và vẫn chặn cứng (`grid_properties`, merges, formulas,
+dropdown, protected, header). Preflight và `sync-menu` ghi chú nhóm giao diện, và
+`menu_expansion_shift` bỏ qua nhóm này khi nhận phép dịch dòng. Preflight thêm
+`_check_menu_table` chỉ **đọc** `sheets.tables` để nêu tên bảng + vùng, không chặn và
+không xóa Table.
+
+Xác minh sau khi sửa:
+
+| Bước | Kết quả |
+| --- | --- |
+| `sync-menu-preflight --verify-backup` | PASS; ghi chú `MENU tự mở rộng 17 dòng`, `Giao diện MENU khác baseline (không chặn ghi)`, `CẢNH BÁO … Table 'Bảng_1' phủ A8:H52`; backup bền READY |
+| `backup` + `backup-check --path backups/20261130T085819+0700` | `verified`, checksum spreadsheet `82cb956c2cfa` |
+| `sync-menu` (live) | `status=ok live=true menu=38 cells=108`; guard chấp nhận phép dịch 17 dòng |
+| Read-back `A:M` trước/sau | 45/45 dòng, không mất ID; đổi 23 ô chỉ ở cột `F/G/H` + ô giờ `G5`; 62 merge, 3 công thức, 1 dropdown, 2 vùng bảo vệ, 12 rule, khổ cột y nguyên |
+| Table sau sync | vẫn `Bảng_1` `A8:H52`, cùng `tableId`; chỉ tên cột `STOCK` đổi theo dòng 8 |
+| `pytest` | 396 passed |
+
+Hai giới hạn còn lại khi Table bật: dòng 8 là "dòng tiêu đề" của Table nên Google
+chặn xóa dòng 8 (`Cannot delete a table header row`), và dòng mới thêm dưới dòng 52
+nằm ngoài Table nên có thể mất định dạng Table. Không bật lại Table sau khi xóa; nếu
+cần lọc thì dùng Filter view.
+

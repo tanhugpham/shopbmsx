@@ -20,6 +20,7 @@ from shop_integration.menu_layout import (
     assert_menu_rows_valid,
     load_menu_baseline,
     menu_baseline_from_structure,
+    menu_formatting_diff,
     menu_structure_diff,
     read_menu_baseline,
     save_menu_baseline,
@@ -427,6 +428,33 @@ def test_structure_diff_detects_merge_formula_width_and_header_drift() -> None:
     assert "Công thức" in joined
     assert "Chiều rộng cột A" in joined
     assert "Dropdown" in joined
+
+
+def test_formatting_only_drift_khong_chan_ghi() -> None:
+    """Google Table auto-fit khổ cột sau khi chủ shop đổi giao diện: chỉ ghi chú."""
+
+    baseline = menu_baseline_from_structure(_structure(), MENU_HEADERS)
+    base = _structure()
+    widened = _structure(widths={**base["column_widths"], "A": 87, "B": 300, "C": 300})
+    restyled = menu_baseline_from_structure(widened, MENU_HEADERS)
+
+    assert menu_structure_diff(baseline, restyled, include_formatting=False) == []
+    joined = " ".join(menu_formatting_diff(baseline, restyled))
+    assert "Chiều rộng cột A" in joined
+    assert "Chiều rộng cột C" in joined
+    assert "Chiều rộng cột H" not in joined
+
+
+def test_conditional_format_count_khong_con_chan_preflight() -> None:
+    """Rule màu STATUS thêm tay là thay đổi giao diện, tách khỏi diff cấu trúc."""
+
+    baseline = menu_baseline_from_structure(_structure(), MENU_HEADERS)
+    structure = _structure()
+    structure["conditional_format_count"] = 18
+    restyled = menu_baseline_from_structure(structure, MENU_HEADERS)
+
+    assert menu_structure_diff(baseline, restyled, include_formatting=False) == []
+    assert any("định dạng điều kiện" in item for item in menu_formatting_diff(baseline, restyled))
 
 
 def test_source_validation_rejects_bad_rows_before_any_write() -> None:

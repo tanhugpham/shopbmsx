@@ -32,6 +32,8 @@ class SheetsGateway(Protocol):
 
     def add_sheet(self, spreadsheet_id: str, title: str) -> None: ...
 
+    def get_sheet_tables(self, spreadsheet_id: str, title: str) -> list[dict[str, Any]]: ...
+
     def get_values(self, spreadsheet_id: str, range_a1: str) -> list[list[Any]]: ...
 
     def update_values(
@@ -71,6 +73,34 @@ class GoogleSheetsGateway:
             .execute(),
             retry=False,
         )
+
+    def get_sheet_tables(self, spreadsheet_id: str, title: str) -> list[dict[str, Any]]:
+        """Table (Bảng) đang bật trên một tab. Chỉ đọc.
+
+        Google Sheets Table tự thêm dòng tiêu đề, auto-fit khổ cột và chặn xóa dòng
+        tiêu đề. Preflight nêu tên bảng để chủ shop biết vì sao khổ cột đổi.
+        """
+
+        result = call_google(
+            lambda: self._service.spreadsheets()
+            .get(
+                spreadsheetId=spreadsheet_id,
+                fields="sheets.properties.title,sheets.tables",
+            )
+            .execute(),
+            retry=True,
+        )
+        tables: list[dict[str, Any]] = []
+        for sheet in result.get("sheets", []) if isinstance(result, dict) else []:
+            if not isinstance(sheet, dict):
+                continue
+            properties = sheet.get("properties")
+            if not isinstance(properties, dict) or properties.get("title") != title:
+                continue
+            for table in sheet.get("tables") or []:
+                if isinstance(table, dict):
+                    tables.append(table)
+        return tables
 
     def list_sheet_meta(self, spreadsheet_id: str) -> list[dict[str, Any]]:
         """Id tab, banding và số rule định dạng. Dùng khi tô màu tab mới."""

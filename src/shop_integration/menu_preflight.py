@@ -18,10 +18,12 @@ from shop_integration.content_overrides import OverrideStoreError, load_override
 from shop_integration.errors import BackupError, MenuLayoutError
 from shop_integration.menu_expand import menu_expansion_shift, menu_selector_span
 from shop_integration.menu_layout import (
+    MENU_TAB,
     MenuBaseline,
     MenuCapacity,
     column_index,
     load_menu_baseline,
+    menu_formatting_diff,
     menu_structure_diff,
     read_menu_baseline,
 )
@@ -30,6 +32,7 @@ from shop_integration.menu_region_backup import (
     assert_official_spreadsheet,
     store_region_backup,
 )
+from shop_integration.sheet_io import column_letter
 from shop_integration.workspace import open_sheets
 
 RENDER_HEALTH_URL = "https://shopbmsx.onrender.com/health"
@@ -77,6 +80,7 @@ def run_preflight(settings: Settings, *, verify_backup: bool) -> int:
         else:
             _check_sheet_access(gateway, settings, blockers, notes)
             _check_baseline(gateway, settings, blockers, notes)
+            _check_menu_table(gateway, settings, notes)
             if verify_backup and not blockers:
                 _verify_backup(gateway, settings, blockers, notes)
             close = getattr(gateway, "close", None)
@@ -214,23 +218,76 @@ def _check_baseline(gateway: Any, settings: Settings, blockers: list[str], notes
         blockers.append("Thiếu công thức bảng chi tiết trỏ đúng vùng sản phẩm.")
     if saved.headers != list(MENU_HEADERS):
         blockers.append("Baseline MENU không đúng dòng tiêu đề A:H.")
-    differences = menu_structure_diff(saved, current)
-    if differences:
-        shift_rows = _shift_rows(saved, current)
-        if shift_rows:
-            notes.append(
-                f"MENU tự mở rộng {shift_rows} dòng so với baseline. "
-                "Merge, công thức, dropdown, vùng bảo vệ khớp đúng phép dịch dòng."
-            )
-        else:
-            shown = "; ".join(differences[:5])
-            blockers.append(f"MENU lệch baseline đã xác minh: {shown}")
+    differences = menu_structure_diff(saved, current, include_formatting=False)
+    cosmetic = menu_formatting_diff(saved, current)
+    shift_rows = _shift_rows(saved, current) if (differences or cosmetic) else None
+    if differences and shift_rows:
+        notes.append(
+            f"MENU tự mở rộng {shift_rows} dòng so với baseline. "
+            "Merge, công thức, dropdown, vùng bảo vệ khớp đúng phép dịch dòng."
+        )
+    elif differences:
+        shown = "; ".join(differences[:5])
+        blockers.append(f"MENU lệch baseline đã xác minh: {shown}")
     else:
         notes.append(
-            f"Baseline khớp Google. merge={current.merge_count}, "
+            f"Baseline khớp cấu trúc Google. merge={current.merge_count}, "
             f"công thức={len(current.formulas)}, dropdown={len(current.data_validations)}, "
             f"vùng chọn={capacity.selector_span or 'không rõ'}."
         )
+    if cosmetic:
+        shown = "; ".join(item.rstrip(". ") for item in cosmetic[:5])
+        if len(cosmetic) > 5:
+            shown += f" (+{len(cosmetic) - 5} mục nữa)"
+        notes.append(
+            f"Giao diện MENU khác baseline (không chặn ghi): {shown}. "
+            "Đây là khổ cột/định dạng điều kiện, không phải vùng ghi sản phẩm. "
+            "Xác minh là thay đổi có chủ ý; muốn trả khổ cột chuẩn thì chạy "
+            "`sync-menu-restore` (docs/operations.md 6.5)."
+        )
+
+
+def _check_menu_table(gateway: Any, settings: Settings, notes: list[str]) -> None:
+    """Nêu tên Google Sheets Table đang bật trên MENU. Chỉ đọc, không chặn."""
+
+    reader = getattr(gateway, "get_sheet_tables", None)
+    if not callable(reader):
+        return
+    try:
+        tables = reader(settings.spreadsheet_id, MENU_TAB)
+    except Exception:
+        return
+    for table in tables if isinstance(tables, list) else []:
+        if not isinstance(table, dict):
+            continue
+        name = str(table.get("name") or "(không tên)")
+        span = _table_span(table.get("range"))
+        notes.append(
+            f"CẢNH BÁO: MENU có Google Sheets Table '{name}' phủ {span}. "
+            "Table tự thêm dòng tiêu đề, auto-fit khổ cột và chặn xóa dòng tiêu đề; "
+            "xóa Table khi đã có backup rồi chạy `sync-menu-restore` "
+            "(docs/operations.md 6.4)."
+        )
+
+
+def _table_span(span: object) -> str:
+    """A1 của range Table (0-based) để ghi chú preflight đọc được."""
+
+    if not isinstance(span, dict):
+        return "vùng không rõ"
+    try:
+        start_row = int(span.get("startRowIndex") or 0) + 1
+        end_row = int(span.get("endRowIndex") or 0)
+        start_column = int(span.get("startColumnIndex") or 0)
+        end_column = int(span.get("endColumnIndex") or 0) - 1
+    except (TypeError, ValueError):
+        return "vùng không rõ"
+    if end_row < start_row or end_column < start_column:
+        return "vùng không rõ"
+    return (
+        f"{column_letter(start_column)}{start_row}:"
+        f"{column_letter(end_column)}{end_row}"
+    )
 
 
 def _shift_rows(saved: MenuBaseline, current: MenuBaseline) -> int | None:
