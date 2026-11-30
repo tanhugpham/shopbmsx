@@ -203,6 +203,7 @@ def _run_menu_sync(
         try:
             products, parse_notes = _load_shop_products(settings, shop_client)
             notes.extend(parse_notes)
+            notes.extend(_price_floor_notes(products))
         except Exception as exc:
             errors.append(f"Nguồn shop lỗi: {exc}")
             notes.append("Giữ BAO_GIA hiện có vì nguồn shop lỗi. MENU vẫn đọc hai sheet.")
@@ -332,16 +333,46 @@ def _guard_live_write(
 
     del live
     from shop_integration.content_overrides import OverrideStoreError, load_override_store
+    from shop_integration.price_floors import PriceFloorError, load_price_floors
 
     try:
         store = load_override_store()
     except OverrideStoreError as exc:
         errors.append(str(exc))
         return True
+    try:
+        floors = load_price_floors()
+    except PriceFloorError as exc:
+        errors.append(str(exc))
+        return True
     notes.append(f"Content override: {len(store.items)} mục, file đã đọc lại.")
+    notes.append(f"Giá sàn bán lẻ: {len(floors.rules)} quy tắc, file đã đọc lại.")
     if not settings.spreadsheet_id.strip():
         return False
     return False
+
+
+def _price_floor_notes(products: list[Any]) -> list[str]:
+    """Nói rõ quy tắc giá sàn nào khớp SKU nguồn. Không khớp thì cảnh báo, không đoán."""
+
+    from shop_integration.price_floors import load_price_floors
+
+    floors = load_price_floors()
+    if not floors.rules:
+        return []
+    matched: set[str] = set()
+    for product in products:
+        names = [product.title or ""]
+        names.extend(variant.title or "" for variant in product.variants)
+        matched.update(floors.matched_labels(product.id, names))
+    labels = [rule.label for rule in floors.rules]
+    missing = [label for label in labels if label not in matched]
+    if not missing:
+        return [f"Giá sàn: {len(labels)} quy tắc khớp SKU nguồn."]
+    return [
+        "Giá sàn: chưa khớp SKU nguồn cho " + ", ".join(missing) + ". "
+        "Kiểm tra product_ids/name_patterns trong data/price_floors.json."
+    ]
 
 
 def _require_durable_backup(

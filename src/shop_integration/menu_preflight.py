@@ -163,6 +163,23 @@ def _check_overrides(blockers: list[str], notes: list[str]) -> None:
         blockers.append(str(exc))
         return
     notes.append(f"Content override đọc được: {len(store.items)} mục.")
+    _check_price_floors(blockers, notes)
+
+
+def _check_price_floors(blockers: list[str], notes: list[str]) -> None:
+    """File giá sàn hỏng chặn trước khi live sync, không để rơi về giá engine."""
+
+    from shop_integration.price_floors import PriceFloorError, load_price_floors
+
+    try:
+        floors = load_price_floors()
+    except PriceFloorError as exc:
+        blockers.append(str(exc))
+        return
+    labels = ", ".join(f"{rule.label}={rule.min_price}" for rule in floors.rules)
+    notes.append(
+        f"Giá sàn bán lẻ đọc được: {len(floors.rules)} quy tắc" + (f" ({labels})." if labels else ".")
+    )
 
 
 def _check_sources_workflow(blockers: list[str]) -> None:

@@ -58,7 +58,8 @@ Workflow chạy tuần tự, dừng ngay khi một bước trả mã khác 0:
    - đọc `NASTELEID` (không ghi dữ liệu vào tab này);
    - cập nhật `MENU` cột A–H, ghi `BAO_GIA_TONG_HOP`;
    - tự mở rộng vùng MENU nếu thiếu dòng (`MENU_AUTO_EXPAND`);
-   - gom sản phẩm cùng họ về cạnh nhau (`MENU_GROUP_SIMILAR`).
+   - gom sản phẩm cùng họ về cạnh nhau (`MENU_GROUP_SIMILAR`);
+   - áp giá sàn bán lẻ của từng SKU trong `data/price_floors.json` (mục 11).
 
 Lượt ghi nào cũng chụp vùng sắp đổi (`MENU!A1:H250`, `BAO_GIA!A1:H400`,
 `BAO_GIA_TONG_HOP!A1:H400`) vào tab `_MENU_SYNC_BACKUP` **trước** khi ghi, giữ 8
@@ -254,6 +255,7 @@ Khi cần xác minh thủ công một lần dịch dòng:
 | `Dòng tiêu đề MENU không đúng` | header A–H đổi tên hoặc đổi thứ tự | sửa header, không đổi baseline để lách |
 | `MenuCapacity` / hết hàng trống | vùng A:H không còn dòng trống trong danh mục | để `MENU_AUTO_EXPAND=true` chèn thêm, hoặc xử lý tay rồi chạy lại |
 | `MENU_GROUP_SIMILAR` báo lệch sau khi ghi | đọc lại không khớp payload | dừng sync, khôi phục từ `_MENU_SYNC_BACKUP`, báo lỗi kèm đường dẫn `backups/` |
+| Giá Meitu/Wink về lại giá engine | `data/price_floors.json` không khớp SKU | xem note `Giá sàn: chưa khớp SKU nguồn`, cập nhật `product_ids`/`name_patterns`, commit, chạy lại `sync-menu` (mục 11) |
 | `BACKUP … NOT_READY` | không tạo được/không đọc lại được snapshot bền | kiểm tra quyền Sửa, tab `_MENU_SYNC_BACKUP`, chạy `backup-readiness` |
 | Cron không chạy đúng 5 phút | giới hạn của GitHub Actions | coi như bình thường, không thêm scheduler khác |
 | `HTTP 401/403` từ API shop | key sai, thiếu scope | tạo key mới, cập nhật secret |
@@ -271,7 +273,7 @@ $env:PYTHONPATH = "src"
 python -m pytest
 ```
 
-- 382 test, toàn bộ dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần
+- 417 test, toàn bộ dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần
   key thật, không gọi mạng.
 - `ci.yml` chạy `python -m pytest` trên mỗi push/PR.
 - Trước khi push thay đổi ảnh hưởng MENU: chạy `pytest` và `sync-menu` dry-run.
@@ -294,4 +296,48 @@ python -m pytest
 - Không mở đường tạo đơn, không lưu tài khoản đã giao, không bật Telegram.
 - Không tạo file Google Drive mới, không đổi quyền chia sẻ.
 - Không commit `.env`, JSON service account, API key hay snapshot dữ liệu thật.
+
+## 11. Giá sàn bán lẻ
+
+Một số SKU có giá bán tối thiểu, kể cả khi pricing engine tính ra thấp hơn. Quy tắc
+nằm trong repo, không nằm trên MENU:
+
+```text
+giá bán khách = MAX(min_price của SKU, giá engine đã gồm lợi nhuận và làm tròn đẹp)
+```
+
+`data/price_floors.json` (đổi đường dẫn bằng `PRICE_FLOORS_FILE` nếu cần):
+
+```json
+{
+  "version": 1,
+  "items": [
+    {
+      "label": "Meitu VIP",
+      "product_ids": ["local_55"],
+      "name_patterns": ["(?i)^\\s*meitu\\b"],
+      "min_price": 24000
+    }
+  ]
+}
+```
+
+- Một mục khớp SKU khi đúng `product_ids` **và** đúng `name_patterns`; bỏ trống một
+  trường thì chỉ xét trường còn lại. `label` phải duy nhất, `min_price` là số
+  nguyên VND lớn hơn 0.
+- Chỉ nâng giá. Không áp trần, không cộng lợi nhuận lần hai, không hạ giá engine,
+  không đụng SKU ngoài danh sách. Giá engine cao hơn giá sàn thì giữ nguyên.
+- File được đọc lại mỗi lượt `sync-menu`, nên lượt đồng bộ sau không ghi đè. Không
+  sửa tay giá trên MENU: lượt sync kế tiếp sẽ tính lại từ file này.
+- File hỏng (sai `version`, `min_price` không hợp lệ, regex sai) thì
+  `sync-menu-preflight` FAIL và `sync-menu` dừng trước khi ghi MENU; sửa file rồi
+  chạy lại.
+- Log lượt sync có dòng `Giá sàn: <n> quy tắc khớp SKU nguồn.` Nếu thấy
+  `Giá sàn: chưa khớp SKU nguồn cho …` thì product ID hoặc tên nguồn đã đổi: chạy
+  `python -m shop_integration products --list` để xem lại ID, cập nhật file, commit
+  rồi chạy lại `sync-menu`.
+- Muốn thêm/bớt SKU hoặc đổi giá sàn: sửa file, chạy `python -m pytest`, chạy
+  `sync-menu` dry-run để xem giá dự kiến, rồi commit. Kiểm tra lại MENU sau lượt
+  live sync (mục 3).
+
 

@@ -25,6 +25,7 @@ from shop_integration.menu_layout import (
     read_menu_baseline,
 )
 from shop_integration.models import Product
+from shop_integration.price_floors import PriceFloorStore, load_price_floors
 from shop_integration.pricing import PricingPolicy, quote_cost, round_pretty_vnd
 from shop_integration.product_service import MISSING_TEXT, variant_stock_label
 from shop_integration.text_normalize import guard_formula, public_description, shorten_text
@@ -241,13 +242,17 @@ def shop_quote_rows(
     policy: PricingPolicy | None = None,
     *,
     overrides: OverrideStore | None = None,
+    floors: PriceFloorStore | None = None,
 ) -> list[dict[str, Any]]:
     """Mỗi biến thể có giá bán thành một dòng. ID 1..n. Không ghi local id API.
 
     Khóa nội dung được đọc lại từ file mỗi lần gọi. Giá và tồn vẫn lấy từ API.
+    Giá bán cuối cùng = MAX(giá sàn trong ``data/price_floors.json``, giá engine),
+    nên lượt đồng bộ sau không ghi đè quy tắc giá sàn.
     """
 
     rules = policy or PricingPolicy()
+    floor_store = floors if floors is not None else load_price_floors()
     rows: list[dict[str, Any]] = []
     serial = 0
     for product in products:
@@ -259,6 +264,11 @@ def shop_quote_rows(
             serial += 1
             variant_name = (variant.title or "").strip()
             description = _public_description((variant.description or "").strip())
+            price = floor_store.apply(
+                round_pretty_vnd(quote.selling),
+                product.id,
+                (product_name, variant_name),
+            )
             quantity: Any = ""
             if variant.quantity_presence == "value":
                 quantity = variant.available_quantity
@@ -269,7 +279,7 @@ def shop_quote_rows(
                     product_name,
                     variant_name,
                     description or MISSING_TEXT,
-                    round_pretty_vnd(quote.selling),
+                    price,
                     variant_stock_label(variant),
                     quantity,
                     product_id=product.id,

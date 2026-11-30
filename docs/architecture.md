@@ -31,6 +31,7 @@ Nastele Partner API (/api/partner/products)
 | `api_client.py` | HTTP, timeout, retry, phân trang, chặn `POST /orders` và `/delivery`. |
 | `product_service.py` | Chuẩn hóa sản phẩm, biến thể, mô tả; không suy diễn trường thiếu. |
 | `pricing.py` | Bảng lợi nhuận theo khoảng giá, làm tròn VND. |
+| `price_floors.py` | Giá sàn bán lẻ theo SKU từ `data/price_floors.json`; chỉ nâng giá. |
 | `money.py` | Parse/format VND bằng `int`, từ chối số lẻ và dấu phân tách. |
 | `sheet_layout.py` | Ghép dòng, lịch sử giá, giữ cột phụ của người dùng. |
 | `sheets_service.py` | Đọc/ghi spreadsheet, đọc cấu trúc (merge, công thức, protected range). |
@@ -196,6 +197,13 @@ phân bằng 0; số lẻ, số âm, chuỗi có dấu phân tách bị từ ch�
 - Từ 100000 đến 200000 (kể cả hai đầu): mức cố định `PRICING_MIDDLE_PROFIT`
   (mặc định 35000, chỉ nhận 30000–40000).
 - Giá bán = giá gốc + lợi nhuận. Luôn tính lại từ `prices.vnd` mới nhất.
+- Giá bán khách trên `MENU`, `BAO_GIA`, `BAO_GIA_TONG_HOP` =
+  **MAX(giá sàn của SKU, giá bán ở trên sau khi làm tròn đẹp)**. Giá sàn đọc từ
+  `data/price_floors.json` mỗi lượt dựng báo giá, nên lượt đồng bộ sau không ghi
+  đè. Quy tắc chỉ nâng giá: không áp trần, không cộng lợi nhuận lần hai, không hạ
+  giá engine và không đụng SKU ngoài danh sách. Một mục khớp SKU khi đúng
+  `product_ids` **và** đúng `name_patterns` đã khai báo (bỏ trống một trường thì
+  chỉ xét trường còn lại). File hỏng thì `sync-menu` dừng trước khi ghi MENU.
 - Ô Sheets ghi `RAW`. Chuỗi bắt đầu bằng `=`, `+`, `-`, `@`, tab hoặc xuống dòng
   được thêm zero-width space để lần khôi phục `USER_ENTERED` không chạy công thức;
   Product ID và Variant ID không bị thêm.

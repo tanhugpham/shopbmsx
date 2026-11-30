@@ -1,0 +1,23 @@
+{
+  "version": 1,
+  "notes": [
+    "Giá sàn bán lẻ theo SKU. Giá bán cuối cùng = MAX(min_price, giá bán của pricing engine).",
+    "Giá engine đã gồm lợi nhuận và đã làm tròn đẹp, nên quy tắc này không cộng lợi nhuận lần hai, không áp trần và không hạ giá.",
+    "Mỗi mục khớp SKU khi đúng cả product_ids (nếu khai báo) và name_patterns (nếu khai báo).",
+    "Sửa file này rồi commit; không sửa tay giá trên MENU."
+  ],
+  "items": [
+    {
+      "label": "Meitu VIP",
+      "product_ids": ["local_55"],
+      "name_patterns": ["(?i)^\\s*meitu\\b"],
+      "min_price": 24000
+    },
+    {
+      "label": "Wink VIP",
+      "product_ids": ["local_56"],
+      "name_patterns": ["(?i)^\\s*wink\\b"],
+      "min_price": 24000
+    }
+  ]
+}
