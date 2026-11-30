@@ -169,10 +169,23 @@ def test_live_sync_reveals_hidden_manual_row(monkeypatch: pytest.MonkeyPatch) ->
     assert gateway.values[TAB_MENU][10][1] == SLOT
 
 
-def test_preflight_notes_hidden_rows() -> None:
+def test_preflight_warns_when_hidden_row_is_manual_product() -> None:
     notes: list[str] = []
     _check_hidden_rows(_book(hidden=[7, 11]), make_settings(), notes)
-    assert any("đang ẩn 2 dòng (7, 11)" in note for note in notes)
+    warning = next(note for note in notes if "CẢNH BÁO" in note)
+    assert "đang ẩn 2 dòng (7, 11)" in warning
+    assert "trong đó 11 là sản phẩm nhập tay NASTELEID" in warning
+
+
+def test_preflight_keeps_api_hidden_rows_as_note_only() -> None:
+    notes: list[str] = []
+    _check_hidden_rows(_book(hidden=[7]), make_settings(), notes)
+    assert not any("CẢNH BÁO" in note for note in notes)
+    assert any("đang ẩn 1 dòng API (7)" in note for note in notes)
+
+
+def test_preflight_notes_menu_without_hidden_rows() -> None:
     clear: list[str] = []
     _check_hidden_rows(_book(hidden=[]), make_settings(), clear)
     assert any("không có dòng nào bị ẩn" in note for note in clear)
+

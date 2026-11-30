@@ -159,7 +159,8 @@ sản phẩm. Vì vậy `sync-menu` đọc metadata vùng sản phẩm, đối c
 Hiện lại chỉ đổi thuộc tính hiển thị của dòng, nên công thức, vùng gộp, dropdown,
 protected range và định dạng điều kiện không bị chạm. `DRY_RUN=true` chỉ ghi chú
 `Chạy thử chưa ghi: sẽ hiện lại dòng nhập tay bị ẩn …`; `sync-menu-preflight` nêu
-`CẢNH BÁO: MENU đang ẩn <n> dòng (…)` để thấy sớm.
+`CẢNH BÁO: MENU đang ẩn <n> dòng (…)` khi có dòng ẩn khớp sản phẩm nhập tay, còn
+dòng API bị ẩn chỉ ghi chú (không cảnh báo) để không báo động nhầm.
 
 Kiểm tra mỗi lượt trước khi ghi:
 

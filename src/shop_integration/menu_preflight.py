@@ -12,7 +12,12 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-from shop_integration.combined_quote import MENU_HEADERS
+from shop_integration.combined_quote import (
+    MENU_HEADERS,
+    TAB_MANUAL,
+    hidden_menu_product_rows,
+    manual_quote_rows,
+)
 from shop_integration.config import LEGACY_SPREADSHEET_ENV, Settings
 from shop_integration.content_overrides import OverrideStoreError, load_override_store
 from shop_integration.errors import BackupError, MenuLayoutError
@@ -289,7 +294,12 @@ def _check_menu_table(gateway: Any, settings: Settings, notes: list[str]) -> Non
 
 
 def _check_hidden_rows(gateway: Any, settings: Settings, notes: list[str]) -> None:
-    """Nêu dòng MENU đang bị ẩn. Chỉ đọc, không chặn: sync-menu tự hiện lại."""
+    """Nêu dòng MENU đang bị ẩn. Chỉ đọc, không chặn: sync-menu tự hiện lại.
+
+    Chỉ cảnh báo khi dòng ẩn là sản phẩm nhập tay NASTELEID, vì đó là lỗi làm
+    sản phẩm "biến mất" khỏi menu. Dòng API bị ẩn là lựa chọn của chủ shop nên
+    chỉ ghi chú, không hù người vận hành.
+    """
 
     reader = getattr(gateway, "get_hidden_rows", None)
     if not callable(reader):
@@ -301,14 +311,45 @@ def _check_hidden_rows(gateway: Any, settings: Settings, notes: list[str]) -> No
     if not isinstance(hidden, list) or not hidden:
         notes.append("MENU không có dòng nào bị ẩn.")
         return
-    listed = ", ".join(str(row) for row in hidden[:20])
-    if len(hidden) > 20:
-        listed += f", … (+{len(hidden) - 20} dòng)"
+    listed = _rows_text(hidden)
+    manual = _hidden_manual_rows(gateway, settings, hidden)
+    if not manual:
+        notes.append(
+            f"MENU đang ẩn {len(hidden)} dòng API ({listed}) theo lựa chọn của chủ "
+            "shop; sync-menu giữ nguyên, không tự hiện lại."
+        )
+        return
     notes.append(
-        f"CẢNH BÁO: MENU đang ẩn {len(hidden)} dòng ({listed}). "
-        "Dòng ẩn vẫn đủ dữ liệu nhưng khách không thấy gói nào. sync-menu tự "
-        "hiện lại dòng nhập tay NASTELEID; dòng API giữ nguyên lựa chọn của chủ shop."
+        f"CẢNH BÁO: MENU đang ẩn {len(hidden)} dòng ({listed}), trong đó "
+        f"{_rows_text(manual)} là sản phẩm nhập tay NASTELEID. Dòng ẩn vẫn đủ dữ "
+        "liệu nhưng khách không thấy gói nào; sync-menu tự hiện lại các dòng "
+        "nhập tay này."
     )
+
+
+def _hidden_manual_rows(gateway: Any, settings: Settings, hidden: list[int]) -> list[int]:
+    """Dòng ẩn khớp sản phẩm nhập tay NASTELEID. Lỗi đọc thì coi như không rõ."""
+
+    try:
+        grid = gateway.get_values(settings.spreadsheet_id, f"'{MENU_TAB}'!A1:H")
+        manual_grid = gateway.get_values(
+            settings.spreadsheet_id, f"'{TAB_MANUAL}'!A1:ZZ"
+        )
+        manual_rows, _manual_note = manual_quote_rows(
+            [row for row in manual_grid if isinstance(row, list)]
+        )
+        return hidden_menu_product_rows(grid, hidden, manual_rows)
+    except Exception:
+        return []
+
+
+def _rows_text(rows: list[int]) -> str:
+    """Liệt kê số dòng, cắt bớt để ghi chú preflight không quá dài."""
+
+    listed = ", ".join(str(row) for row in rows[:20])
+    if len(rows) > 20:
+        listed += f", … (+{len(rows) - 20} dòng)"
+    return listed
 
 
 def _table_span(span: object) -> str:

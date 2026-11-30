@@ -251,7 +251,8 @@ MENU dù dữ liệu còn đủ.
 
 `sync-menu` tự xử lý: đọc metadata vùng sản phẩm, đối chiếu dòng đang ẩn với
 `NASTELEID` bằng đúng khóa tên dùng khi ghép dòng, rồi hiện lại **chỉ** dòng khớp
-sản phẩm nhập tay. Dòng API mà chủ shop cố ý ẩn được giữ nguyên.
+sản phẩm nhập tay. Dòng API mà chủ shop cố ý ẩn được giữ nguyên, và preflight chỉ
+ghi chú `MENU đang ẩn <n> dòng API (…) theo lựa chọn của chủ shop` thay vì cảnh báo.
 
 Trình tự kiểm tra:
 
@@ -259,7 +260,7 @@ Trình tự kiểm tra:
 $env:PYTHONPATH = "src"
 $env:ENABLE_PURCHASE='false'; $env:ENABLE_TELEGRAM='false'
 $env:ENABLE_SCHEDULED_SYNC='false'; $env:ENABLE_SCHEDULED_MENU_LIVE='false'
-python -m shop_integration sync-menu-preflight      # xem dòng "CẢNH BÁO: MENU đang ẩn …"
+python -m shop_integration sync-menu-preflight      # "CẢNH BÁO: MENU đang ẩn …" chỉ khi có dòng nhập tay bị ẩn
 python -m shop_integration sync-menu                # dry-run: "Chạy thử chưa ghi: sẽ hiện lại …"
 python -m shop_integration menu-audit               # đối chiếu NASTELEID ↔ MENU sau khi ghi
 ```

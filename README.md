@@ -18,7 +18,7 @@ giao. `POST /orders` và `/delivery` bị chặn trước khi mở kết nối.
 - Tự mở rộng vùng MENU khi nguồn nhiều hơn số dòng trống.
 - Dòng MENU bị ẩn bằng chuột phải vẫn đủ dữ liệu nhưng khách không thấy gói nào;
   `sync-menu` tự hiện lại dòng nhập tay `NASTELEID`, không đụng dòng API mà chủ
-  shop cố ý ẩn.
+  shop cố ý ẩn; `sync-menu-preflight` chỉ cảnh báo khi dòng ẩn là sản phẩm nhập tay.
 - So sánh hai nhà cung cấp: `SO_SANH_NGUON`, `BANG_GIA_TOI_UU`,
   `CAN_GHEP_SAN_PHAM`, các tab `NASTELE_*`.
 - Web Service Render chỉ để `/health` và gọi tay; **luôn dry-run**, scheduler tắt.
@@ -27,7 +27,7 @@ giao. `POST /orders` và `/delivery` bị chặn trước khi mở kết nối.
 
 ```text
 src/shop_integration/     mã nguồn (api, pricing, sheets, menu, suppliers, catalog)
-tests/                    424 test, không cần mạng
+tests/                    426 test, không cần mạng
 docs/                     setup_vi.md, architecture.md, operations.md
 docs/archive/             tài liệu phase cũ (chỉ để tham khảo)
 scripts/                  start_web.py (Render), render_sync.sh (chạy tay)
@@ -105,5 +105,5 @@ $env:PYTHONPATH = "src"
 python -m pytest
 ```
 
-424 test, dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần key thật và
+426 test, dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần key thật và
 không gọi mạng. CI chạy cùng lệnh này trên mỗi push/PR.
