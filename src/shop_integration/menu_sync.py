@@ -18,6 +18,7 @@ from shop_integration.combined_quote import (
     TAB_MANUAL,
     TAB_MENU,
     CombinedQuoteWriter,
+    hidden_menu_product_rows,
     manual_quote_rows,
     shop_quote_rows,
 )
@@ -295,6 +296,16 @@ def _run_menu_sync(
                 )
             except Exception as exc:
                 errors.append(f"Ghi MENU lỗi: {exc}")
+            # updateDimensionProperties bị LayoutLockedGateway chặn theo thiết kế,
+            # nên hiện lại dòng bị ẩn đi qua gateway gốc: chỉ đổi thuộc tính hiển
+            # thị của dòng, không ghi ô nào của MENU.
+            _restore_hidden_manual_rows(
+                gateway,
+                spreadsheet_id,
+                live=live,
+                notes=notes,
+                errors=errors,
+            )
         if own_gateway:
             close = getattr(gateway, "close", None)
             if callable(close):
@@ -605,6 +616,93 @@ def _group_similar_menu_rows(
         written,
     )
     return written
+
+
+def _menu_sheet_id(gateway: Any, spreadsheet_id: str) -> int | None:
+    """Id tab MENU để gọi updateDimensionProperties. Chỉ đọc metadata."""
+
+    reader = getattr(gateway, "list_sheet_meta", None)
+    if not callable(reader):
+        return None
+    try:
+        items = reader(spreadsheet_id)
+    except Exception:
+        return None
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or str(item.get("title")) != TAB_MENU:
+            continue
+        sheet_id = item.get("sheetId")
+        if isinstance(sheet_id, int) and not isinstance(sheet_id, bool):
+            return sheet_id
+    return None
+
+
+def _restore_hidden_manual_rows(
+    gateway: Any,
+    spreadsheet_id: str,
+    *,
+    live: bool,
+    notes: list[str],
+    errors: list[str],
+) -> int:
+    """Hiện lại dòng MENU đang bị ẩn mà chứa sản phẩm nhập tay NASTELEID.
+
+    Dòng bị ẩn bằng chuột phải vẫn đủ tên, thời hạn, giá, tồn kho và bảo hành
+    nhưng khách không thấy gói nào, nên sản phẩm nhập tay trông như biến mất.
+    Chỉ đổi thuộc tính ẩn/hiện của dòng: không ghi ô, không xóa dòng, không đụng
+    dòng API mà chủ shop tự ẩn.
+    """
+
+    reader = getattr(gateway, "get_hidden_rows", None)
+    writer = getattr(gateway, "set_rows_hidden", None)
+    if not callable(reader) or not callable(writer):
+        return 0
+    try:
+        hidden = reader(spreadsheet_id, TAB_MENU)
+    except Exception as exc:
+        notes.append(f"Chưa kiểm tra được dòng ẩn của MENU ({type(exc).__name__}).")
+        return 0
+    if not hidden:
+        notes.append("MENU không có dòng sản phẩm nào bị ẩn.")
+        return 0
+    try:
+        grid = gateway.get_values(spreadsheet_id, f"'{TAB_MENU}'!A1:H")
+        manual_grid = gateway.get_values(spreadsheet_id, f"'{TAB_MANUAL}'!A1:ZZ")
+    except Exception as exc:
+        notes.append(f"Chưa đối chiếu được dòng ẩn với NASTELEID ({type(exc).__name__}).")
+        return 0
+    try:
+        manual_rows, _manual_note = manual_quote_rows(
+            [row for row in manual_grid if isinstance(row, list)]
+        )
+    except Exception as exc:
+        notes.append(f"Chưa đọc được NASTELEID để hiện lại dòng ẩn ({type(exc).__name__}).")
+        return 0
+    del _manual_note
+    wanted = hidden_menu_product_rows(grid, hidden, manual_rows)
+    if not wanted:
+        notes.append(
+            f"MENU có {len(hidden)} dòng bị ẩn, không dòng nào là sản phẩm NASTELEID."
+        )
+        return 0
+    listed = ", ".join(str(row) for row in wanted)
+    if not live:
+        notes.append(f"Chạy thử chưa ghi: sẽ hiện lại dòng nhập tay bị ẩn {listed}.")
+        return 0
+    sheet_id = _menu_sheet_id(gateway, spreadsheet_id)
+    if sheet_id is None:
+        notes.append(
+            f"Chưa lấy được sheetId MENU nên chưa hiện lại dòng nhập tay bị ẩn {listed}."
+        )
+        return 0
+    try:
+        revealed = writer(spreadsheet_id, sheet_id, wanted, hidden=False)
+    except Exception as exc:
+        errors.append(f"Hiện lại dòng nhập tay bị ẩn lỗi: {exc}")
+        return 0
+    notes.append(f"Đã hiện lại {revealed} dòng nhập tay bị ẩn trên MENU: {listed}.")
+    logger.info("MENU unhide manual rows=%s rows=%s", revealed, listed)
+    return revealed
 
 
 def _sanitize_description_tabs(

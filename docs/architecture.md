@@ -138,7 +138,28 @@ Whitelist ghi (`menu_layout.py`):
   `repeatCell`, màu, border, `setDataValidation`, conditional format, banding,
   filter, dimension.
 - `LayoutLockedGateway` bọc gateway để chặn cả lớp ghi giá trị lẫn `batchUpdate`
-  trước khi tới Google.
+  trước khi tới Google. Ngoại lệ duy nhất: `updateDimensionProperties` đổi
+  `hiddenByUser` của dòng sản phẩm nhập tay bị ẩn (mục 5.1), đi qua gateway gốc
+  và không ghi ô nào.
+
+### 5.1 Dòng bị ẩn không phải dòng bị xóa
+
+Chủ shop ẩn dòng bằng chuột phải (`hiddenByUser`) thì dữ liệu `A:H` vẫn nguyên,
+`menu-audit` vẫn thấy đủ gói, nhưng khách **không thấy dòng nào** — nhìn giống mất
+sản phẩm. Vì vậy `sync-menu` đọc metadata vùng sản phẩm, đối chiếu dòng ẩn với
+`NASTELEID` bằng đúng khóa tên đang dùng khi ghép dòng (`_incoming_name_keys` /
+`_existing_name_keys`), rồi chỉ hiện lại dòng khớp sản phẩm nhập tay.
+
+| Nhóm dòng | Xử lý |
+| --- | --- |
+| Dòng ẩn khớp sản phẩm `NASTELEID` | hiện lại, ghi chú `Đã hiện lại <n> dòng nhập tay bị ẩn` |
+| Dòng ẩn của sản phẩm API | giữ nguyên, tôn trọng lựa chọn của chủ shop |
+| Dòng ẩn là header/banner/tiêu đề nhóm | giữ nguyên |
+
+Hiện lại chỉ đổi thuộc tính hiển thị của dòng, nên công thức, vùng gộp, dropdown,
+protected range và định dạng điều kiện không bị chạm. `DRY_RUN=true` chỉ ghi chú
+`Chạy thử chưa ghi: sẽ hiện lại dòng nhập tay bị ẩn …`; `sync-menu-preflight` nêu
+`CẢNH BÁO: MENU đang ẩn <n> dòng (…)` để thấy sớm.
 
 Kiểm tra mỗi lượt trước khi ghi:
 

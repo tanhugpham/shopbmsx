@@ -569,6 +569,41 @@ def list_menu_products(grid: list[list[Any]] | None) -> list[dict[str, Any]]:
     return rows
 
 
+def hidden_menu_product_rows(
+    grid: list[list[Any]] | None,
+    hidden_rows: Sequence[int],
+    manual_rows: Sequence[dict[str, Any]],
+) -> list[int]:
+    """Dòng MENU đang bị ẩn nhưng chứa sản phẩm nhập tay trong NASTELEID.
+
+    Người dùng ẩn dòng bằng chuột phải thì dữ liệu A:H vẫn nguyên, nhưng khách
+    không thấy gói nào: sản phẩm nhập tay trông như biến mất khỏi MENU. Hàm này
+    chỉ đọc, không sửa, và khớp tên đúng theo khóa mà ``plan_menu_cells`` dùng.
+    """
+
+    header_index = _menu_header_index(grid)
+    if header_index is None:
+        return []
+    incoming: set[str] = set()
+    for row in manual_rows:
+        incoming.update(_incoming_name_keys(row))
+    if not incoming:
+        return []
+    sheet = grid or []
+    wanted: list[int] = []
+    for row_number in hidden_rows:
+        if isinstance(row_number, bool) or not isinstance(row_number, int):
+            continue
+        if row_number <= header_index + 1 or row_number > len(sheet):
+            continue
+        raw = sheet[row_number - 1]
+        if not is_menu_product_row(raw):
+            continue
+        if _existing_name_keys(raw) & incoming:
+            wanted.append(row_number)
+    return sorted(set(wanted))
+
+
 def parse_menu_regions(
     grid: list[list[Any]] | None,
     header_index: int,

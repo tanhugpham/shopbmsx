@@ -81,6 +81,7 @@ def run_preflight(settings: Settings, *, verify_backup: bool) -> int:
             _check_sheet_access(gateway, settings, blockers, notes)
             _check_baseline(gateway, settings, blockers, notes)
             _check_menu_table(gateway, settings, notes)
+            _check_hidden_rows(gateway, settings, notes)
             if verify_backup and not blockers:
                 _verify_backup(gateway, settings, blockers, notes)
             close = getattr(gateway, "close", None)
@@ -285,6 +286,29 @@ def _check_menu_table(gateway: Any, settings: Settings, notes: list[str]) -> Non
             "xóa Table khi đã có backup rồi chạy `sync-menu-restore` "
             "(docs/operations.md 6.4)."
         )
+
+
+def _check_hidden_rows(gateway: Any, settings: Settings, notes: list[str]) -> None:
+    """Nêu dòng MENU đang bị ẩn. Chỉ đọc, không chặn: sync-menu tự hiện lại."""
+
+    reader = getattr(gateway, "get_hidden_rows", None)
+    if not callable(reader):
+        return
+    try:
+        hidden = reader(settings.spreadsheet_id, MENU_TAB)
+    except Exception:
+        return
+    if not isinstance(hidden, list) or not hidden:
+        notes.append("MENU không có dòng nào bị ẩn.")
+        return
+    listed = ", ".join(str(row) for row in hidden[:20])
+    if len(hidden) > 20:
+        listed += f", … (+{len(hidden) - 20} dòng)"
+    notes.append(
+        f"CẢNH BÁO: MENU đang ẩn {len(hidden)} dòng ({listed}). "
+        "Dòng ẩn vẫn đủ dữ liệu nhưng khách không thấy gói nào. sync-menu tự "
+        "hiện lại dòng nhập tay NASTELEID; dòng API giữ nguyên lựa chọn của chủ shop."
+    )
 
 
 def _table_span(span: object) -> str:

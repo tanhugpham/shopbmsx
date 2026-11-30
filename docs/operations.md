@@ -242,6 +242,36 @@ Khi cần xác minh thủ công một lần dịch dòng:
 3. Nếu vẫn FAIL, nguyên nhân nằm ở nhóm **cấu trúc**: chạy `sync-menu-restore`
    (mục 6.4), không sửa tay từng ô và không nới baseline.
 
+### 6.6 Dòng MENU bị ẩn (sản phẩm nhập tay "biến mất")
+
+Chủ shop ẩn dòng bằng chuột phải thì dữ liệu `A:H` vẫn nguyên, `menu-audit` vẫn đếm
+đủ gói, nhưng khách **không thấy gói nào** trên MENU — nhìn giống mất sản phẩm. Đây
+là nguyên nhân đã làm 3 gói Slot Antigravity nhập tay trong `NASTELEID` biến mất khỏi
+MENU dù dữ liệu còn đủ.
+
+`sync-menu` tự xử lý: đọc metadata vùng sản phẩm, đối chiếu dòng đang ẩn với
+`NASTELEID` bằng đúng khóa tên dùng khi ghép dòng, rồi hiện lại **chỉ** dòng khớp
+sản phẩm nhập tay. Dòng API mà chủ shop cố ý ẩn được giữ nguyên.
+
+Trình tự kiểm tra:
+
+```powershell
+$env:PYTHONPATH = "src"
+$env:ENABLE_PURCHASE='false'; $env:ENABLE_TELEGRAM='false'
+$env:ENABLE_SCHEDULED_SYNC='false'; $env:ENABLE_SCHEDULED_MENU_LIVE='false'
+python -m shop_integration sync-menu-preflight      # xem dòng "CẢNH BÁO: MENU đang ẩn …"
+python -m shop_integration sync-menu                # dry-run: "Chạy thử chưa ghi: sẽ hiện lại …"
+python -m shop_integration menu-audit               # đối chiếu NASTELEID ↔ MENU sau khi ghi
+```
+
+Lượt live ghi chú `Đã hiện lại <n> dòng nhập tay bị ẩn trên MENU: <dòng>`. Thao tác
+này chỉ đổi thuộc tính ẩn/hiện của dòng, **không** ghi ô, không xóa dòng, nên công
+thức, vùng gộp, dropdown `K38`, hai công thức `J:M`, protected range và rule màu
+STATUS đều giữ nguyên; không cần chạy `sync-menu-restore`.
+
+Nếu vẫn muốn ẩn một sản phẩm nhập tay khỏi menu khách, đừng ẩn dòng: xóa sản phẩm
+khỏi `NASTELEID` (tool đưa dòng về `0` / `SOLD OUT`), hoặc đặt `STOCK` = `0`.
+
 ## 7. Sự cố thường gặp
 
 | Hiện tượng | Nguyên nhân thường gặp | Việc cần làm |

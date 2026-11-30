@@ -34,6 +34,8 @@ class SheetsGateway(Protocol):
 
     def get_sheet_tables(self, spreadsheet_id: str, title: str) -> list[dict[str, Any]]: ...
 
+    def get_hidden_rows(self, spreadsheet_id: str, title: str) -> list[int]: ...
+
     def get_values(self, spreadsheet_id: str, range_a1: str) -> list[list[Any]]: ...
 
     def update_values(
@@ -101,6 +103,88 @@ class GoogleSheetsGateway:
                 if isinstance(table, dict):
                     tables.append(table)
         return tables
+
+    def get_hidden_rows(self, spreadsheet_id: str, title: str) -> list[int]:
+        """Số dòng 1-based đang bị ẩn trên một tab. Chỉ đọc.
+
+        Dòng bị ẩn bằng chuột phải (hoặc do bộ lọc) vẫn có dữ liệu nhưng khách
+        không thấy gì, nên sản phẩm nhập tay trông như biến mất khỏi MENU.
+        """
+
+        escaped = str(title).replace("'", "''")
+        result = call_google(
+            lambda: self._service.spreadsheets()
+            .get(
+                spreadsheetId=spreadsheet_id,
+                ranges=[f"'{escaped}'!A1:A200"],
+                includeGridData=True,
+                fields=(
+                    "sheets.properties(title),"
+                    "sheets.data.rowMetadata(hiddenByUser,hiddenByFilter)"
+                ),
+            )
+            .execute(),
+            retry=True,
+        )
+        rows: list[int] = []
+        for sheet in result.get("sheets", []) if isinstance(result, dict) else []:
+            if not isinstance(sheet, dict):
+                continue
+            properties = sheet.get("properties")
+            if not isinstance(properties, dict) or properties.get("title") != title:
+                continue
+            grid = (sheet.get("data") or [{}])[0]
+            metadata = grid.get("rowMetadata") if isinstance(grid, dict) else None
+            for index, meta in enumerate(metadata or []):
+                if not isinstance(meta, dict):
+                    continue
+                if meta.get("hiddenByUser") or meta.get("hiddenByFilter"):
+                    rows.append(index + 1)
+        return rows
+
+    def set_rows_hidden(
+        self,
+        spreadsheet_id: str,
+        sheet_id: int,
+        rows: list[int],
+        *,
+        hidden: bool = True,
+    ) -> int:
+        """Ẩn/hiện dòng. Chỉ đổi thuộc tính hiển thị, không chạm vào ô nào."""
+
+        wanted: list[int] = []
+        for row in rows:
+            if isinstance(row, bool) or not isinstance(row, int) or row < 1:
+                continue
+            if row not in wanted:
+                wanted.append(row)
+        wanted.sort()
+        if not wanted:
+            return 0
+        requests: list[dict[str, Any]] = []
+        start = previous = wanted[0]
+        for row in wanted[1:] + [None]:
+            if row is not None and row == previous + 1:
+                previous = row
+                continue
+            requests.append(
+                {
+                    "updateDimensionProperties": {
+                        "range": {
+                            "sheetId": sheet_id,
+                            "dimension": "ROWS",
+                            "startIndex": start - 1,
+                            "endIndex": previous,
+                        },
+                        "properties": {"hiddenByUser": hidden},
+                        "fields": "hiddenByUser",
+                    }
+                }
+            )
+            if row is not None:
+                start = previous = row
+        self.batch_update(spreadsheet_id, requests)
+        return len(wanted)
 
     def list_sheet_meta(self, spreadsheet_id: str) -> list[dict[str, Any]]:
         """Id tab, banding và số rule định dạng. Dùng khi tô màu tab mới."""
