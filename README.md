@@ -1,17 +1,18 @@
-# shopbmsx — đồng bộ Shop Xoài Non / Nastele sang Google Sheets + Docs
+# shopbmsx — đồng bộ danh mục sản phẩm sang Google Sheets
 
-Hệ thống Python đọc danh mục **Shop Xoài Non Customer API v1** (và **Nastele Partner
-API**), ghi vào **một** Google Spreadsheet có sẵn, dựng bảng giá khách trên tab
-`MENU` và thêm báo cáo vào một Google Document có sẵn.
+Hệ thống Python đọc danh mục từ các nguồn đã cấu hình, tính giá bán và cập nhật
+một Google Spreadsheet có sẵn. Bảng giá khách nằm trên tab `MENU`; báo cáo có thể
+được ghi vào Google Document khi đã cấu hình.
 
-Hệ thống **không** tạo đơn, không trừ ví Telegram, không lấy thông tin tài khoản đã
-giao. `POST /orders` và `/delivery` bị chặn trước khi mở kết nối.
+README công khai không chứa địa chỉ dịch vụ, đường dẫn API, khóa truy cập hoặc
+ví dụ yêu cầu đến nhà cung cấp. Thông tin kết nối được cấu hình riêng qua biến
+môi trường và không được commit vào repository.
 
 ## Đang chạy những gì
 
 - Đọc catalog, tính giá bán từ giá gốc + lợi nhuận, ghi `SAN_PHAM`, `BIEN_THE`,
   `BANG_GIA_BAN`, `LICH_SU_GIA`, `NHAT_KY_DONG_BO`, `CAU_HINH`.
-- Hợp nhất `BAO_GIA` (từ API shop) và `NASTELEID` (nhập tay) thành `MENU` và
+- Hợp nhất `BAO_GIA` (từ nguồn sản phẩm) và `NASTELEID` (nhập tay) thành `MENU` và
   `BAO_GIA_TONG_HOP`; chỉ ghi cột `A:H`, không đụng `J:M`.
 - `sync-menu` chạy trên GitHub Actions: preflight → snapshot bền vùng sắp ghi vào
   tab `_MENU_SYNC_BACKUP` → ghi MENU → gom sản phẩm cùng họ về cạnh nhau.
@@ -27,7 +28,7 @@ giao. `POST /orders` và `/delivery` bị chặn trước khi mở kết nối.
 
 ```text
 src/shop_integration/     mã nguồn (api, pricing, sheets, menu, suppliers, catalog)
-tests/                    426 test, không cần mạng
+tests/                    kiểm thử bằng dữ liệu và dịch vụ giả lập
 docs/                     setup_vi.md, architecture.md, operations.md
 docs/archive/             tài liệu phase cũ (chỉ để tham khảo)
 scripts/                  start_web.py (Render), render_sync.sh (chạy tay)
@@ -46,8 +47,8 @@ pip install -r requirements.txt
 Copy-Item .env.example .env
 ```
 
-Điền `.env`: `SHOP_XOAI_NON_API_KEY`, `GOOGLE_SPREADSHEET_ID`, và đặt JSON service
-account tại `./GOOGLE_CREDENTIALS_FILE.json` (hoặc trỏ `GOOGLE_CREDENTIALS_FILE`).
+Điền các biến bắt buộc theo `.env.example`, rồi đặt JSON service account tại
+`./GOOGLE_CREDENTIALS_FILE.json` (hoặc trỏ `GOOGLE_CREDENTIALS_FILE`).
 Chia sẻ spreadsheet và document cho email service account với quyền **Người chỉnh
 sửa**. Không commit `.env` hay file JSON đó.
 
@@ -66,11 +67,10 @@ muốn ghi Google, và chỉ sau khi `backup`/preflight đã đạt.
 | Lệnh | Việc làm |
 | --- | --- |
 | `config-check` | In cấu hình hiệu lực, biến cũ bị bỏ qua. Không gọi mạng. |
-| `ping`, `products`, `product <id>`, `wallet` | Đọc API shop; chỉ in số đếm/mã khóa. |
-| `quote` | `POST /products/{id}/quote`. Không tạo đơn, không trừ ví. |
+| `ping`, `products` | Kiểm tra kết nối và đọc danh mục từ nguồn đã cấu hình. |
 | `quote-layout` | In bảng cột chuẩn của spreadsheet. |
 | `sync` | Đồng bộ catalog sang Sheets, ghi Docs nếu đã cấu hình. |
-| `sync-menu` | API shop → `BAO_GIA` → `MENU`/`BAO_GIA_TONG_HOP`, kèm guard + backup bền. |
+| `sync-menu` | Nguồn sản phẩm → `BAO_GIA` → `MENU`/`BAO_GIA_TONG_HOP`, kèm guard + backup bền. |
 | `sync-menu-preflight --verify-backup` | Cổng an toàn trước khi ghi MENU. |
 | `menu-baseline [--out|--compare]` | Chụp/so cấu trúc MENU (merge, công thức, dropdown, protected range). |
 | `menu-audit` | Đọc MENU, đối chiếu ProductID/VariantID, dòng lạ. Chỉ đọc. |
@@ -83,12 +83,12 @@ muốn ghi Google, và chỉ sau khi `backup`/preflight đã đạt.
 
 ## An toàn
 
-- API key và JSON service account chỉ nằm trong biến môi trường hoặc `.env`.
+- Khóa truy cập và JSON service account chỉ nằm trong biến môi trường hoặc `.env`.
 - Nhật ký, Sheets, Docs được lọc nếu vô tình chứa API key dài từ 8 ký tự.
 - Chuyển hướng HTTP bị từ chối để không gửi key sang máy chủ khác.
 - `ENABLE_PURCHASE` và `ENABLE_TELEGRAM` luôn `false`; mã không có đường tạo đơn.
-- Render không ghi MENU. GitHub Actions `sync-menu` là scheduler ghi duy nhất;
-  cron `*/5` có thể trễ.
+- Render không ghi MENU. Workflow GitHub Actions `sync-menu` chỉ chạy khi được
+  kích hoạt; lịch tự động hiện đang tắt.
 - Mọi lượt ghi MENU đều có snapshot bền trên tab `_MENU_SYNC_BACKUP` trước khi ghi;
   thiếu backup `verified` thì không ghi.
 
@@ -105,5 +105,5 @@ $env:PYTHONPATH = "src"
 python -m pytest
 ```
 
-426 test, dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần key thật và
-không gọi mạng. CI chạy cùng lệnh này trên mỗi push/PR.
+Các bài kiểm thử dùng HTTP giả lập và gateway Google trong bộ nhớ; không cần
+khóa thật và không gọi mạng. CI chạy cùng lệnh này trên mỗi push/PR.
